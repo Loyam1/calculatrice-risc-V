@@ -1,12 +1,11 @@
 .data
-bienvenue: .asciz "\nbienvenue dans le programme calculatrice en risc-v créer par Loyam (V2)\ntu peux entrer des calculs décimaux de type x(+-*/^)y avec x et y positif ou des commendes comme /help"
+bienvenue: .asciz "\nbienvenue dans le programme calculatrice en risc-v créer par Loyam (V2)\ntu peux entrer des calculs décimaux de type x(+-*/^)y avec x et y positif"
 quel: .asciz "\n\tquel est ton calcul ?\t"
 syntaxe: .asciz "erreur de syntaxe taper /help pour les commendes"
 help: .asciz "/help"
 MChelp: .asciz "/help : affiche cette aide\n/stop : arrette le programe\ntu peux entrer des calculs décimaux de type x(+-*/^)y avec x et y positif"
 stop: .asciz "/stop"
 #e==>/help	t==>/stop	i==>/historique		
-
 
 .global main
 .text
@@ -22,9 +21,13 @@ main:
 	call message		#appelle la fonctin message
 	call ecoute		#appelle la fonction ecoute
 	mv s0,a0		#mets dans s0 le calcul de l'utilisateur au format ascci
+	li t2,47
+	lb a2,(0)s0
+	beq a2,t2,commende
 	call longueur		#calcul la longeur du calcul de l'utilisateur
 	addi s1,t3,-1		#corige la longeur du calcul de l'utilisateur
-	call calcul		#appelle la fonction calcul
+	li a3,0
+	call priorité		#appelle la fonction calcul
 	j restart
 
 message:			#ecrit dans la console le text dans a2
@@ -53,6 +56,25 @@ longueur:
 	addi a0,a0, 1		# Caractère suivant
 	j longueur
 
+priorité:
+	
+	add t1,s0,a3
+	lb a2,0(t1)
+	li t3,0
+	li t2,43
+	beq a2,t2,addition
+	li t2,45
+	beq a2,t2,soustraction
+	li t2,42
+	beq a2,t2,multiplication
+	li t2,47
+	beq a2,t2,division
+	li t2,94
+	beq a2,t2,exposant
+	addi a3,a3,1
+	j priorité
+
+
 calcul:
 	addi a2,sp,4		#décalle l'adresse retour de 4 et l'enregistre dans a2
 	li a3,0			#met a3 a 0
@@ -73,10 +95,13 @@ signe:				#verifit si le caractère dans a2 est un signe math si oui appelle la 
 	li t2,42
 	beq a2,t2,multiplication
 	li t2,47
-	beq a2,t2,pré_division
+	beq a2,t2,division
 	li t2,94
 	beq a2,t2,exposant
 	ret
+
+
+
 
 pré_division:			#verifit si c'est une commend sinon envoit pour la division
 	beq a3,zero,commende
