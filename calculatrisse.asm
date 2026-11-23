@@ -57,7 +57,6 @@ longueur:
 	j longueur
 
 priorité:
-	
 	add t1,s0,a3
 	lb a2,0(t1)
 	li t3,0
