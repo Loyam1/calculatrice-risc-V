@@ -11,101 +11,122 @@ stop: .asciz "/stop"
 .text
 
 main:
-	addi sp,sp,-28		#réserve de la mémoir
-	fcvt.d.w fs11,zero
-	la a0,bienvenue		#charge le text de bienvenue dans t0
-	call message		#appelle la fonction message
-	mv a2,sp
-	call save_adresse
-	la a0,quel		#charge le text de quel dans a0
-	call message		#appelle la fonctin message
-	call ecoute		#appelle la fonction ecoute
-	mv s0,a0		#mets dans s0 le calcul de l'utilisateur au format ascci
-	li t2,47
-	lb a2,(0)s0
-	beq a2,t2,commende
-	call longueur		#calcul la longeur du calcul de l'utilisateur
-	addi s1,t3,-1		#corige la longeur du calcul de l'utilisateur
-	li a3,0
-	call priorité		#appelle la fonction calcul
+	addi sp,sp,-28		# réserve de la mémoir
+	fcvt.d.w fs11,zero	# fs11="0"
+	la a0,bienvenue		# a0="text de bienvenue"
+	call message		# appelle la fonction message
+	mv a2,sp			# a2="début ram"
+	call save_adresse	# appelle save adresse 
+	li s5,0				# s5="0"
+	la a0,quel			# a0="text de quel"
+	call message		# appelle la fonctin message
+	call ecoute			# appelle la fonction ecoute
+	mv s0,a0			# mets dans s0="calcul de l'utilisateur" le calcul de l'utilisateur au format ascci
+	li t2,47			# t2="47"
+	lb a2,0(s0)			# a2="premier caracter du calcul"
+	beq a2,t2,commende	# si se caractère et un "/" c'est une commende a2="vide" t2="vide"
+	li a3,0				# a3="conteur"
+	li t5,1				#
+	call signe		#appelle la fonction signe
+	addi s1,a3,-1		#corige la longeur du calcul de l'utilisateur
+	call calcul
 	j restart
 
-message:			#ecrit dans la console le text dans a2
+message:			# ecrit dans la console le text dans a2
 	li a7,4
 	ecall
 	ret
 
-résultat:			#affiche le résulta stocké dans fs2
+résultat:			# affiche le résulta stocké dans fs2
 	fcvt.d.w ft0,zero	#affiche le résultat
 	fadd.d fa0,fs2,ft0	#affiche le résultat
 	li a7,3			#affiche le résultat
 	ecall
 	ret
 
-ecoute:				#écoute le calcule de l'utilisateur avec 32 octet max et le sauvegarde dans a0
-	addi a0, sp, 12
-	li a7,8
-	li a1,32
-	ecall
+ecoute:				# écoute le calcul de l'utilisateur avec 32 octet max et le sauvegarde dans a0
+	addi a0, sp, 12	# laise 12o dans sp
+	li a7,8			# a7="8"
+	li a1,32		# a1="32 (octet max)"
+	ecall			# a0="calcul de l'utilisateur"
 	ret
 
-longueur:
-	lb t2, 0(a0)		# Récupère le caractère
-	beqz t2, exit		# Si caractère == '\0', fin
-	addi t3, t3, 1		# Compteur++
-	addi a0,a0, 1		# Caractère suivant
-	j longueur
-
-priorité:
+#signe:
 	add t1,s0,a3
 	lb a2,0(t1)
-	li t3,0
+	beqz a2,exit
+	li t3,1
 	li t2,43
-	beq a2,t2,addition
+	beq a2,t2,prio_or_signe
 	li t2,45
-	beq a2,t2,soustraction
+	beq a2,t2,prio_or_signe
+	li t3,2
 	li t2,42
-	beq a2,t2,multiplication
+	beq a2,t2,prio_or_signe
 	li t2,47
-	beq a2,t2,division
+	beq a2,t2,prio_or_signe
+	li t3,3
 	li t2,94
-	beq a2,t2,exposant
+	beq a2,t2,prio_or_signe
+	li t3,4
+	li t2,41
+	beq a2,t2,prio_or_signe
 	addi a3,a3,1
-	j priorité
+	j signe
 
+prio_or_signe:
+	li t6,1
+	beq t5,t6,max_priorité
+	li t6,2
+	beq t5,t6,exit
+
+#max_priorité:
+	bge s5, t3,signe 
+	mv s5,t3
+	addi a3,a3,1
+	j signe
 
 calcul:
 	addi a2,sp,4		#décalle l'adresse retour de 4 et l'enregistre dans a2
-	li a3,0			#met a3 a 0
+	li a3,0				#met a3 a 0
 	call save_adresse	#appelle save_adresse
 	add t1,s0,a3		#met un décalage de longueur a3(un conteur) de s0 (l'oppération) dans t1
-	lb a2,0(t1)		#prrestartt le premier caractère de t1 et le sauvgarde dans a2 due au décalage il augmente d'un caractère a chaque itération
-	call signe		#appelle signe
+	lb a2,0(t1)			#prend le premier caractère de t1 et le sauvgarde dans a2 due au décalage il augmente d'un caractère a chaque itération
+	call prio_signe		#appelle prio_signe
 	addi a3,a3,1		#incrémente de 1 le conteur (a3)
-	bge a3,s1,restart	#si fin de l'opération exit
-	lw ra,4(sp)		#récupère de la ram l'adresse de retour (après call save _adresse)
-	ret			#va a l'adresse de retour
+	bge a3,s1,restart	#si fin de l'opération restart
+	lw ra,4(sp)			#récupère de la ram l'adresse de retour (après call save _adresse)
+	ret					#va a l'adresse de retour
 
-signe:				#verifit si le caractère dans a2 est un signe math si oui appelle la fonction dédié avec l'amplacement du signe dans a3
+#prio_signe:					#verifit si le caractère dans a2 est un signe math si oui appelle la fonction dédié avec l'amplacement du signe dans a3
+	li t2,1
+	beq s5,t2,signe_add_or_sous
+	li t2,2
+	beq s5,t2,signe_mul_or_div
+	li t2,3
+	beq s5,t2,signe_exposant
+	li t2,4
+	beq s5,t2,signe_paranthese
+	j restart
+
+signe_paranthese:
+signe_exposant:
+signe_mul_or_div:
+signe_add_or_sous:
 	li t2,43
-	beq a2,t2,addition
+	beq a2,t2,pré_addition
 	li t2,45
-	beq a2,t2,soustraction
-	li t2,42
-	beq a2,t2,multiplication
-	li t2,47
-	beq a2,t2,division
-	li t2,94
-	beq a2,t2,exposant
+	beq a2,t2,pré_soustraction
 	ret
+	
 
+pré_addition:
+	call s_c
+	fadd.d fs2,fs0,fs1	#fait l'addition
+	call flaut_to_str
 
-
-
-pré_division:			#verifit si c'est une commend sinon envoit pour la division
-	beq a3,zero,commende
-	j division
-
+pré_soustraction:
+flaut_to_str:
 addition:			#additionnne si demandé par l'utilisateur
 	mv s2,a3		#met a3 dans s2 pour sauvgarder la position du signe
 	call s_c		#appelle s_c
@@ -155,6 +176,7 @@ exposant_prépa:			#met ft0 a fa0 a la puissance de a1
 	blt a1,zero,exposant_neg
 	li t1,-1
 	j exposant_calcul
+
 exposant_neg:
 	li t1,-1
 	mul a1,a1,t1
@@ -173,21 +195,29 @@ exposant_calcul:
 	j exposant_calcul
 
 s_c:				#sépart se qu'il y a avant et après le signe 
-	li s6,0			#initialise s6 pour la position d'une possible point
 	sw ra,8(sp)		#sauvgarde l'adresse retour
 	mv a1,s2		#organise les variable pour pouvoir les mosifier (s2=position du signe)
 	mv a0,s0		#organise les variable pour pouvoir les mosifier (s0=sésit utilisateur)
-	li t3,0			#initialise un conteur
+	li t4,-1
+	li t5,2
+	mv a4,a3
+	call signe
+	mv a1,a4
+	mv t3,a3
+	li s6,0			#initialise s6 pour la position d'un possible point
 	li a2,0			#initialise a2 qui contiendra la partie transformé en nombre
-	call convertie		#appelle convertie
-	mv s6,s7		#enregistre la position d'une possible point
+	call convertie	#appelle convertie
+	mv s6,s7		#enregistre la position d'un possible point
 	li s7,0			#réinistalise la position
 	mv s3,a2		#enregistre le résultat
 	li a2,0			#réinitialise a2 qui contiendra la partie transformé en nombre
-	addi a0,a0,1		#passe le signe qu'il ne faut pas transformé
-	addi t3,t3,1		#ajoute 1 au conteur de tour
-	mv a1,s1		#organise les variable pour pouvoir les mosifier (s1=longueur de la sesit utilisateur)
-	call convertie		#appelle convertie
+	addi a0,a0,1	#passe le signe qu'il ne faut pas transformé
+	addi t3,t3,1	#ajoute 1 au conteur de tour
+	li t4,1
+	li t5,2
+	call signe
+	mv a1,a3		#organise les variable pour pouvoir les mosifier (s1=longueur de la sesit utilisateur)
+	call convertie	#appelle convertie
 	mv s4,a2		#enregistre le résultat
 	j conv_cal_flaut
 
@@ -207,10 +237,10 @@ conv_cal_flaut:
 	
 
 convertie:			#convertie ascii vers nombre
-	bge t3,a1,exit		#verifit si la sélection a convertir et fini appelle exit si oui
+	bge t3,a1,exit	#verifit si la sélection a convertir et fini appelle exit si oui
 	li t5,46		#verifit si le caractère et un point
 	lb t0,0(a0)		#récupère le caractère
-	beq t0,t5,point		#compare le caractère avec selui du point
+	beq t0,t5,point	#compare le caractère avec selui du point
 	li t1,10		#prépart le décalage du nombre déja convertie
 	mul a2,a2,t1		#décale le nombre
 	addi t0,t0,-48		#converti le caractère vers un chifre
@@ -228,7 +258,7 @@ point:				#point
 	mv s7,t5
 	j convertie
 
-save_adresse:			#sauvegarde l'adresse retour dans l'emplacement mémoir contenue dans a2
+save_adresse:		# sauvegarde l'adresse retour dans l'emplacement mémoir contenue dans a2
 	sw ra,0(a2)
 	ret
 exit:				#sorte d'une boucle et va a l'adresse de retour

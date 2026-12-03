@@ -3,3 +3,5 @@
 !/calculatrisse.asm
 !/LICENSE
 !/README.md
+!/calculatrisse*.asm
+!/convers_float_to_str.asm
