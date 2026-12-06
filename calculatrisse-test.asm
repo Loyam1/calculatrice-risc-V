@@ -98,7 +98,7 @@ calcul:
 	lw ra,4(sp)			#récupère de la ram l'adresse de retour (après call save _adresse)
 	ret					#va a l'adresse de retour
 
-#prio_signe:					#verifit si le caractère dans a2 est un signe math si oui appelle la fonction dédié avec l'amplacement du signe dans a3
+prio_signe:					#verifit si le caractère dans a2 est un signe math si oui appelle la fonction dédié avec l'amplacement du signe dans a3
 	li t2,1
 	beq s5,t2,signe_add_or_sous
 	li t2,2
