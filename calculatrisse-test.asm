@@ -194,6 +194,11 @@ exposant_calcul:
 	fmul.d ft0,ft0,fa0
 	j exposant_calcul
 
+
+
+
+
+
 s_c:				#sépart se qu'il y a avant et après le signe 
 	sw ra,8(sp)		#sauvgarde l'adresse retour
 	mv a1,s2		#organise les variable pour pouvoir les mosifier (s2=position du signe)

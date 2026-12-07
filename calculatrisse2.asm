@@ -1,9 +1,9 @@
 .data
-bienvenue: .asciz "\nbienvenue dans le programme calculatrice en risc-v créer par Loyam (V2)\ntu peux entrer des calculs décimaux de type x(+-*/^)y avec x et y positif"
-quel: .asciz "\n\tquel est ton calcul ?\t"
+bienvenue: .asciz "\nbienvenue dans le programme nombresatrice en risc-v créer par Loyam (V2)\ntu peux entrer des nombress décimaux de type x(+-*/^)y avec x et y positif"
+quel: .asciz "\n\tquel est ton nombres ?\t"
 syntaxe: .asciz "erreur de syntaxe taper /help pour les commendes"
 help: .asciz "/help"
-MChelp: .asciz "/help : affiche cette aide\n/stop : arrette le programe\ntu peux entrer des calculs décimaux de type x(+-*/^)y avec x et y positif"
+MChelp: .asciz "/help : affiche cette aide\n/stop : arrette le programe\ntu peux entrer des nombress décimaux de type x(+-*/^)y avec x et y positif"
 stop: .asciz "/stop"
 #e==>/help	t==>/stop	i==>/historique		
 
@@ -16,19 +16,21 @@ main:
 	la a0,bienvenue		# a0="text de bienvenue"
 	call message		# appelle la fonction message
 	mv a2,sp			# a2="début ram"
+	li t0,0
+	fcvt.d.w fs0,t0
 	call save_adresse	# appelle save adresse
 	la a0,quel			# a0="text de quel"
 	call message		# appelle la fonctin message
 	call ecoute			# appelle la fonction ecoute
-	mv s0,a0			# mets dans s0="calcul de l'utilisateur" le calcul de l'utilisateur au format ascci
+	mv s0,a0			# mets dans s0="nombres de l'utilisateur" le nombres de l'utilisateur au format ascci
 	li t2,47			# t2="47"
-	lb a2,0(s0)			# a2="premier caracter du calcul"
+	lb a2,0(s0)			# a2="premier caracter du nombres"
 	beq a2,t2,commende	# si se caractère et un "/" c'est une commende a2="vide" t2="vide"
 	li a0,0
 	call sous_or_neg
-    j calcul
+    j nombres
 
-calcul:
+nombres:
 	addi a2,sp,4		#décalle l'adresse retour de 4 et l'enregistre dans a2
 	call save_adresse	#appelle save_adresse
 	li s2,0				# s2="priorité max"
@@ -52,15 +54,100 @@ calcul:
 	mv a1,s5
 	mv a2,s3
 	li a0,0
-    call converti       # arg: a1=start==>a2=stop s3,s5 résulta dans a0 nb chifre après la virgule dans a4
-    mv s7,a0            # s7="nb 1"
-	mv a3,a4			# a3="nb chifre après la virguledu nb 1"
+	li a3,0
+    call converti       # arg: a1=start==>a2=stop s3,s5 résulta dans a0 a3="nb chifre après la virgule"
+	fcvt.d.w fs1,a0     # fs1="nb 1"
+	li t0,-1
+	mul a3,a3,t0
+	mv a1,a3
+	li t0,10
+	fcvt.d.w fa0,a0
+	call exposant_prépa
+	fmul.d fs1,fa1,fs1	# fs1="nb 1 décimal"
 	mv a1,s3
 	mv a2,s6
 	li a0,0
-    call converti     	 # arg: a1=start==>a2=stop s4,s6 résulta dans a0 nb chifre après la virgule dans a4
-    mv s8,a0              # s8="nb 2" a4="nb chifre après la virguledu nb 2"
+	li a3,0
+    call converti     	# arg: a1=start==>a2=stop s4,s6 résulta dans a0 a3="nb chifre après la virgule"
+	fcvt.d.w fs2,a0     # fa0="nb 2"
+	li t0,-1
+	mul a1,a3,t0
+	li t0,10
+	fcvt.d.w fa0,a0
+	call exposant_prépa
+	fmul.d fs2,fa1,fs2	# fs2="nb 2 décimal"
+	j calcul
+
+calcul:
+	li t0,43
+	beq t0,s4,addition
+	li t0,95
+	beq t0,s4,soustraction
+	li t0,42
+	beq t0,s4,multiplication
+#	li t0,47
+#	beq t0,s4,di
+#	li t0,94
+#	beq t0,s4,expo
+
+addition:			# additionne
+	fadd.d fs3,fs1,fs2
 	j Cstop
+
+soustraction:			#soustrais
+	li t0,-1
+	fcvt.d.w ft0,t0
+	fmul.d fs2,fs2,ft0
+	fadd.d fs3,fs1,fs2
+	j Cstop
+
+multiplication:			#multiplie
+	fmul.d fs3,fs1,fs2
+	j Cstop
+
+#division:			#divise si l'utilisateur le demende
+#	mv s2,a3		#cf addition
+#	call s_c		#cf addition
+#	fdiv.d fs2,fs0,fs1	#divise
+#	call résultat		#affiche le résultat
+#	j restart		#cf addition
+#
+#exposant:
+#	mv s2,a3
+#	call s_c
+#	fadd.d fa0,fs0,fs11
+#	fcvt.w.d a1,fs1
+#	call exposant_prépa
+#	fadd.d fs2,fa1,fs11
+#	j restart
+#	call résultat
+
+exposant_prépa:			#met fa1 a fa0 a la puissance de a1
+	li t0,1
+	fcvt.d.w fa1,t0
+	beq a1,zero,exit
+	fadd.d fa1,fa0,fs11
+	blt a1,zero,exposant_neg
+	li t1,-1
+	j exposant_calcul
+
+exposant_neg:
+	li t1,-1
+	mul a1,a1,t1
+	li t1,1
+	mv t3,ra
+	call exposant_calcul
+	mv ra,t3
+	li t1,1
+	fcvt.d.w ft1,t1
+	fdiv.d fa1,ft1,fa1
+	ret 
+exposant_calcul:		# agr: a1: nb +/- du nombre de l'exposant et t1 l'inverse du signe de a1 résultat dans fa1
+	add a1,a1,t1
+	beq a1,zero,exit
+	fmul.d fa1,fa1,fa0
+	j exposant_calcul
+
 
 converti:
 	addi a1,a1,1
@@ -79,7 +166,7 @@ point:					# point
 	li t0,-1
 	mul t0,a1,t0
 	add t0,a2,t0
-	mv a4,t0			# a4="nb chifre après la virgule"
+	addi a3,t0,-1		# a3="nb chifre après la virgule"
 	j converti
 
 signe:
@@ -139,11 +226,11 @@ message:			# ecrit dans la console le text dans a2
 	ecall
 	ret
 
-ecoute:				# écoute le calcul de l'utilisateur avec 32 octet max et le sauvegarde dans a0
+ecoute:				# écoute le nombres de l'utilisateur avec 32 octet max et le sauvegarde dans a0
 	addi a0, sp, 12	# laise 12o dans sp
 	li a7,8			# a7="8"
 	li a1,32		# a1="32 (octet max)"
-	ecall			# a0="calcul de l'utilisateur"
+	ecall			# a0="nombres de l'utilisateur"
 	ret
 
 save_adresse:		# sauvegarde l'adresse retour dans l'emplacement mémoir contenue dans a2
@@ -173,7 +260,7 @@ restart:			#prepare les variables puis relance
 	li s5,0
 	li s6,0
 	li s7,0
-	fcvt.d.w ft0,zero
+	fcvt.d.w fa1,zero
 	fcvt.d.w ft1,zero
 	fcvt.d.w fs0,zero
 	fcvt.d.w fs1,zero
@@ -207,4 +294,7 @@ Chelp:				#affiche le texte de help
 Cstop:				#arrete le programme
 mv a0,s0   # Récupère le caractère
 li a7,4
+ecall
+fadd.d fa0,fs0,fs3   # Récupère le caractère
+li a7,3
 ecall
