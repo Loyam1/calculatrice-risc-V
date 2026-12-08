@@ -1,5 +1,5 @@
-main:
-    li t0,1023456789    # t0="nombre entier"
+prépa_float_to_str:
+    li t0,-1023456789    # t0="nombre entier"
     fcvt.d.w fa0,t0     # fa0="nombre entier"
     li t0,100           # t0="nb après vir"
     fcvt.d.w fa1,t0     # fa0="nb après vir"
@@ -9,17 +9,24 @@ main:
     fcvt.d.w fa1,t2     # fa1="10"
     li t0,0             # t0="conteur nb après vir"
     fcvt.d.w fs0,t0     # fs0="0"
+    flt.d t1,fa2,fs0
+    li s10,0
+    beq zero,t1,nb_virgule
+    li s10,-1
+    fcvt.d.w ft0,s10
+    fmul.d fa2,fa2,ft0
+    j nb_virgule
 nb_virgule:
     fcvt.w.d t3,fa2     # t3="arrondit de fa2"
     fcvt.d.w ft0,t3     # ft0="arrondit de fa2"
-    feq.d t3,fa0,ft0    # t3="fa2 entier ou non"
-    beq t3,zero,test    # test="add 1 to nb after vir"
-    j suita
-test:
+    feq.d t3,fa2,ft0    # t3="fa2 entier ou non"
+    beq t3,zero,nb_virgule_test    # nb_virgule_test="add 1 to nb after vir"
+    j from_float
+nb_virgule_test:
     addi t0,t0,1      
     fmul.d fa2,fa2,fa1  # mul par 10
     j nb_virgule        # recomence
-suita:
+from_float:
     mv s1,t0            # s1="nb après vir"
     li t3,0             # t3="conteur de chifre dans le nombre"
     fadd.d fa3,fa2,fs0  # fa3="copie de fa2 pour modif"
@@ -30,22 +37,34 @@ suita:
     li t0,-1            # t0="-1"
     mul s1,s1,t0        # s1="-nb chifre après la virgule"
     add s1,s1,s0        # s1="nb de chifre avant la virgule"
-    bne s1,s0,suitb     # si nombre de chifre avant la virgule != nb de chifre va a suitb 
+    bne s1,s0,to_str     # si nombre de chifre avant la virgule != nb de chifre va a to_str 
     addi s0,s0,1        # sinon s0="nombre de chifre +1 (la virgule) +1 (zero après la virgule)"
     fmul.d fa2,fa2,fa1  # mul fa2 par 10 pour avoir un zero a la fin
-suitb:
+    j to_str
+
+to_str:
     li t5,-1            # t5="-1"
     mul t0,s0,t5        # mets t0="-s0"
     add sp, sp,t0       # Réserve t0 octets pour le nombre de caractère néssaisaire
-    addi sp,sp,1        # réserve 1 octets pour le \0 final
+    addi sp,sp,-1       # réserve 1 octets pour le \0 final
     add t4,sp,s0        # t4="Adresse de fin de la chaîne"
+    flt.d t0,fa2,fs0
     call na             # converti un Nombre en Ascii
     addi a0,t4,1        # adresse du début de la chaine
+    call is_neg
     add t4,sp,s0        # adresse de la fin de la chaine
     sb zero, 1(t4)      # ajoute le \0 final
     li a7,4             # prépare l'afichage de la chaine
     ecall               # affiche la chaine
-    j stop              # arrette le scripte
+    j Cstop              # arrette le scripte
+
+is_neg:
+    beq zero,s10,exit
+    addi a0,t4,0        # adresse du début de la chaine
+    li t0,45
+    sb t0,0(a0)
+    j nb_ch
+
 nb_ch:
     fdiv.d fa3,fa3,fa1  # divise fa3 par 10
     flt.d t4,fa3,ft0    # t4="0 sinon 1 si fa3 inf a 1"
@@ -74,4 +93,8 @@ ad_point:
     sb t0,0(t4)         # ajoute le point
     addi t4,t4,-1       # décal t4
     j na                # continue la boucle
-stop:
+
+exit:				#sorte d'une boucle et va a l'adresse de retour
+	ret
+
+Cstop:

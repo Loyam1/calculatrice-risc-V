@@ -12,12 +12,11 @@ stop: .asciz "/stop"
 
 main:
 	addi sp,sp,-28		# réserve de la mémoir
-	fcvt.d.w fs11,zero	# fs11="0"
+	mv s11,sp
+	fcvt.d.w fs0,zero	# fs0="0"
 	la a0,bienvenue		# a0="text de bienvenue"
 	call message		# appelle la fonction message
-	mv a2,sp			# a2="début ram"
-	li t0,0
-	fcvt.d.w fs0,t0
+	mv a2,s11			# a2="début ram"
 	call save_adresse	# appelle save adresse
 	la a0,quel			# a0="text de quel"
 	call message		# appelle la fonctin message
@@ -31,7 +30,7 @@ main:
     j nombres
 
 nombres:
-	addi a2,sp,4		#décalle l'adresse retour de 4 et l'enregistre dans a2
+	addi a2,s11,4		#décalle l'adresse retour de 4 et l'enregistre dans a2
 	call save_adresse	#appelle save_adresse
 	li s2,0				# s2="priorité max"
     li a3,0             # a3="un conteur pour signe"
@@ -85,48 +84,43 @@ calcul:
 	beq t0,s4,soustraction
 	li t0,42
 	beq t0,s4,multiplication
-#	li t0,47
-#	beq t0,s4,di
-#	li t0,94
-#	beq t0,s4,expo
+	li t0,47
+	beq t0,s4,division
+	li t0,94
+	beq t0,s4,exposant
 
 addition:			# additionne
 	fadd.d fs3,fs1,fs2
-	j Cstop
+	j prépa_float_to_str
 
 soustraction:			#soustrais
 	li t0,-1
 	fcvt.d.w ft0,t0
 	fmul.d fs2,fs2,ft0
 	fadd.d fs3,fs1,fs2
-	j Cstop
+	j prépa_float_to_str
 
 multiplication:			#multiplie
 	fmul.d fs3,fs1,fs2
-	j Cstop
+	j prépa_float_to_str
 
-#division:			#divise si l'utilisateur le demende
-#	mv s2,a3		#cf addition
-#	call s_c		#cf addition
-#	fdiv.d fs2,fs0,fs1	#divise
-#	call résultat		#affiche le résultat
-#	j restart		#cf addition
-#
-#exposant:
-#	mv s2,a3
-#	call s_c
-#	fadd.d fa0,fs0,fs11
-#	fcvt.w.d a1,fs1
-#	call exposant_prépa
-#	fadd.d fs2,fa1,fs11
-#	j restart
-#	call résultat
+division:			#divise si l'utilisateur le demende
+	fdiv.d fs3,fs1,fs2	#divise
+	j prépa_float_to_str
+
+exposant:
+
+	fadd.d fa0,fs0,fs1
+	fcvt.w.d a1,fs2
+	call exposant_prépa
+	fadd.d fs3,fa1,fs0
+	j prépa_float_to_str
 
 exposant_prépa:			#met fa1 a fa0 a la puissance de a1
 	li t0,1
 	fcvt.d.w fa1,t0
 	beq a1,zero,exit
-	fadd.d fa1,fa0,fs11
+	fadd.d fa1,fa0,fs0
 	blt a1,zero,exposant_neg
 	li t1,-1
 	j exposant_calcul
@@ -227,7 +221,7 @@ message:			# ecrit dans la console le text dans a2
 	ret
 
 ecoute:				# écoute le nombres de l'utilisateur avec 32 octet max et le sauvegarde dans a0
-	addi a0, sp, 12	# laise 12o dans sp
+	addi a0, s11, 12	# laise 12o dans s11
 	li a7,8			# a7="8"
 	li a1,32		# a1="32 (octet max)"
 	ecall			# a0="nombres de l'utilisateur"
@@ -237,11 +231,8 @@ save_adresse:		# sauvegarde l'adresse retour dans l'emplacement mémoir contenue
 	sw ra,0(a2)
 	ret
 
-exit:				#sorte d'une boucle et va a l'adresse de retour
-	ret
-
 restart:			#prepare les variables puis relance
-	lw ra,0(sp)
+	lw ra,0(s11)
 	li a0,0
 	li a1,0
 	li a2,0
@@ -291,10 +282,99 @@ Chelp:				#affiche le texte de help
 	call message
 	j restart
 
+prépa_float_to_str:
+    fadd.d fa2,fs3,fs0  # fa2="nb avec vir"
+#       préparation du nombre a convertire en str
+    li t2,10            # t0="10"
+    fcvt.d.w fa1,t2     # fa1="10"
+    li t0,0             # t0="conteur nb après vir"
+    fcvt.d.w fs0,t0     # fs0="0"
+    flt.d t1,fa2,fs0
+    li s10,0
+    beq zero,t1,nb_virgule
+    li s10,-1
+    fcvt.d.w ft0,s10
+    fmul.d fa2,fa2,ft0
+    j nb_virgule
+nb_virgule:
+    fcvt.w.d t3,fa2     # t3="arrondit de fa2"
+    fcvt.d.w ft0,t3     # ft0="arrondit de fa2"
+    feq.d t3,fa2,ft0    # t3="fa2 entier ou non"
+    beq t3,zero,nb_virgule_test    # nb_virgule_test="add 1 to nb after vir"
+    j from_float
+nb_virgule_test:
+    addi t0,t0,1      
+    fmul.d fa2,fa2,fa1  # mul par 10
+    j nb_virgule        # recomence
+from_float:
+    mv s1,t0            # s1="nb après vir"
+    li t3,0             # t3="conteur de chifre dans le nombre"
+    fadd.d fa3,fa2,fs0  # fa3="copie de fa2 pour modif"
+    li t0,1             # t0="1"
+    fcvt.d.w ft0,t0     # ft0="1"
+    call nb_ch          # compt les caractères
+    addi s0,t3,1        # s0="nombre de chifre +1 (la virgule)"
+    li t0,-1            # t0="-1"
+    mul s1,s1,t0        # s1="-nb chifre après la virgule"
+    add s1,s1,s0        # s1="nb de chifre avant la virgule"
+    bne s1,s0,to_str     # si nombre de chifre avant la virgule != nb de chifre va a to_str 
+    addi s0,s0,1        # sinon s0="nombre de chifre +1 (la virgule) +1 (zero après la virgule)"
+    fmul.d fa2,fa2,fa1  # mul fa2 par 10 pour avoir un zero a la fin
+    j to_str
+
+to_str:
+    li t5,-1            # t5="-1"
+    mul t0,s0,t5        # mets t0="-s0"
+    add sp, sp,t0       # Réserve t0 octets pour le nombre de caractère néssaisaire
+    addi sp,sp,-1       # réserve 1 octets pour le \0 final
+    add t4,sp,s0        # t4="Adresse de fin de la chaîne"
+    flt.d t0,fa2,fs0
+    call na             # converti un Nombre en Ascii
+    addi a0,t4,1        # adresse du début de la chaine
+    call is_neg
+    add t4,sp,s0        # adresse de la fin de la chaine
+    sb zero, 1(t4)      # ajoute le \0 final
+    li a7,4             # prépare l'afichage de la chaine
+    ecall               # affiche la chaine
+    j Cstop              # arrette le scripte
+
+is_neg:
+    beq zero,s10,exit
+    addi a0,t4,0        # adresse du début de la chaine
+    li t0,45
+    sb t0,0(a0)
+    j nb_ch
+
+nb_ch:
+    fdiv.d fa3,fa3,fa1  # divise fa3 par 10
+    flt.d t4,fa3,ft0    # t4="0 sinon 1 si fa3 inf a 1"
+    addi t3,t3,1        # t3+=1
+    beq t4,zero,nb_ch   # si le nombre et sup a ou = a 1 recomencer
+    ret                 # quiter la boucle
+na:
+    mul sp,sp,t5        # met sp="-sp"
+    add t6,sp,t4        # met t6="dif de sp et de t4"
+    mul sp,sp,t5        # et sp="sp"
+    beq s1,t6,ad_point  # verifit si il faut ajouter un point
+    fcvt.w.d t6,fa2     # arondit t6"aronndit du nombre a convertir"
+    rem t3,t6,t2        # t3="recupère le chifre des unité"
+    mul t3,t3,t5        # t3="-chifre des unité"
+    add t6,t6,t3        # t6="aronndit du nombre a convertir -chifre des unites"
+    mul t3,t3,t5        # t3="chifre des unité"
+    addi t3,t3,48       # t3="str du chifre ascii des unité"
+    sb t3,0(t4)         # ajoute t3 a dans la ram
+    fcvt.d.w fa2,t6     # fa2="nb a converit sans le chifres des unités"
+    addi t4,t4,-1       # t4="fin de l'adresse de la chaine décalé vers le début" 
+    fdiv.d fa2,fa2,fa1  # fa2="nb a convertir div par 10 sans décimal"
+    bne t4,sp,na        # si t4 n'est pas au début de la chaine alors recomencer
+    ret                 # arrete la boucle
+ad_point:
+    li t0,46            # t0="valeurs ascii du caractère du point"
+    sb t0,0(t4)         # ajoute le point
+    addi t4,t4,-1       # décal t4
+    j na                # continue la boucle
+
+exit:				#sorte d'une boucle et va a l'adresse de retour
+	ret
+
 Cstop:				#arrete le programme
-mv a0,s0   # Récupère le caractère
-li a7,4
-ecall
-fadd.d fa0,fs0,fs3   # Récupère le caractère
-li a7,3
-ecall
