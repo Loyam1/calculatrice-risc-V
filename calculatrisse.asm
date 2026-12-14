@@ -1,6 +1,6 @@
 .data
-bienvenue: .asciz "\nbienvenue dans le programme nombresatrice en risc-v créer par Loyam (V2)\ntu peux entrer des nombress décimaux de type x(+-*/^)y avec x et y positif"
-quel: .asciz "\n\tquel est ton nombres ?\t"
+bienvenue: .asciz "\nbienvenue dans le programme calculatrice en risc-v créer par Loyam (V2)\ntu peux entrer des nombress décimaux de type x(+-*/^)y avec x et y positif"
+quel: .asciz "\n\tquel est ton calcul ?\t"
 syntaxe: .asciz "erreur de syntaxe taper /help pour les commendes"
 help: .asciz "/help"
 MChelp: .asciz "/help : affiche cette aide\n/stop : arrette le programe\ntu peux entrer des nombress décimaux de type x(+-*/^)y avec x et y positif"
@@ -11,12 +11,13 @@ stop: .asciz "/stop"
 .text
 
 main:
-	addi sp,sp,-28		# réserve de la mémoir
+	li s10,-1			# s10=-1
+	addi sp,sp,-64		# réserve de la mémoir
 	mv s11,sp
 	fcvt.d.w fs0,zero	# fs0="0"
 	la a0,bienvenue		# a0="text de bienvenue"
 	call message		# appelle la fonction message
-	mv a2,s11			# a2="début ram"
+	addi a2,s11,12		# a2="début ram"
 	call save_adresse	# appelle save adresse
 	la a0,quel			# a0="text de quel"
 	call message		# appelle la fonctin message
@@ -30,15 +31,22 @@ main:
     j nombres
 
 nombres:
+	addi a2,s11,8
+	call save_adresse	# appelle save adresse
+	addi s0,s11, 16
 	addi a2,s11,4		#décalle l'adresse retour de 4 et l'enregistre dans a2
 	call save_adresse	#appelle save_adresse
 	li s2,0				# s2="priorité max"
+	li s3,0
+	li s4,0
     li a3,0             # a3="un conteur pour signe"
 	li a4,1				# a4="valeur aiguillage vers max_priorité"
 	li a5,1				# a5="valeur ajouter pour signe"
     call signe			# arg: a5,a4,a3,s0
+	beq s2,zero,Cstop
 # signe mette s2="priorité max"	s4="valeur ascii signe du signe qu'il faut calculer"	s3="position dans s0 du signe qu'il faut calculer"
-    mv s1,a3            # s1="nb de caractère"
+    addi s1,a3,0            # s1="nb de caractère"
+    sb zero,0(a7)	# a7="vide"
 # balise sépare\\
 	addi a3,s3,-1		# a3="position temp du start"
 	li a4,0				# a4="valeur aiguillage vers exit"
@@ -56,11 +64,10 @@ nombres:
 	li a3,0
     call converti       # arg: a1=start==>a2=stop s3,s5 résulta dans a0 a3="nb chifre après la virgule"
 	fcvt.d.w fs1,a0     # fs1="nb 1"
-	li t0,-1
-	mul a3,a3,t0
+	mul a3,a3,s10
 	mv a1,a3
 	li t0,10
-	fcvt.d.w fa0,a0
+	fcvt.d.w fa0,t0
 	call exposant_prépa
 	fmul.d fs1,fa1,fs1	# fs1="nb 1 décimal"
 	mv a1,s3
@@ -69,10 +76,9 @@ nombres:
 	li a3,0
     call converti     	# arg: a1=start==>a2=stop s4,s6 résulta dans a0 a3="nb chifre après la virgule"
 	fcvt.d.w fs2,a0     # fa0="nb 2"
-	li t0,-1
-	mul a1,a3,t0
+	mul a1,a3,s10
 	li t0,10
-	fcvt.d.w fa0,a0
+	fcvt.d.w fa0,t0
 	call exposant_prépa
 	fmul.d fs2,fa1,fs2	# fs2="nb 2 décimal"
 	j calcul
@@ -94,8 +100,7 @@ addition:			# additionne
 	j prépa_float_to_str
 
 soustraction:			#soustrais
-	li t0,-1
-	fcvt.d.w ft0,t0
+	fcvt.d.w ft0,s10
 	fmul.d fs2,fs2,ft0
 	fadd.d fs3,fs1,fs2
 	j prépa_float_to_str
@@ -122,22 +127,21 @@ exposant_prépa:			#met fa1 a fa0 a la puissance de a1
 	beq a1,zero,exit
 	fadd.d fa1,fa0,fs0
 	blt a1,zero,exposant_neg
-	li t1,-1
+	li a0,-1             # a0="l'inverse du signe de l'exposant"
 	j exposant_calcul
 
 exposant_neg:
-	li t1,-1
-	mul a1,a1,t1
-	li t1,1
+	mul a1,a1,s10
+	li a0,-1
 	mv t3,ra
 	call exposant_calcul
 	mv ra,t3
-	li t1,1
-	fcvt.d.w ft1,t1
+	li a0,1
+	fcvt.d.w ft1,a0
 	fdiv.d fa1,ft1,fa1
 	ret 
-exposant_calcul:		# agr: a1: nb +/- du nombre de l'exposant et t1 l'inverse du signe de a1 résultat dans fa1
-	add a1,a1,t1
+exposant_calcul:		# agr: a1: nb +/- du nombre de l'exposant et a0 l'inverse du signe de a1 résultat dans fa1
+	add a1,a1,a0
 	beq a1,zero,exit
 	fmul.d fa1,fa1,fa0
 	j exposant_calcul
@@ -157,15 +161,14 @@ converti:
 	j converti			#recomence la boucle
 	
 point:					# point
-	li t0,-1
-	mul t0,a1,t0
+	mul t0,a1,s10
 	add t0,a2,t0
 	addi a3,t0,-1		# a3="nb chifre après la virgule"
 	j converti
 
 signe:
-	add t1,s0,a3
-	lb a2,0(t1)				# a2="caractère de s0"
+	add a7,s0,a3
+	lb a2,0(a7)				# a2="caractère de s0"
 	li a0,10
 	beq a0,a2,exit
 	beqz a2,exit
@@ -221,7 +224,7 @@ message:			# ecrit dans la console le text dans a2
 	ret
 
 ecoute:				# écoute le nombres de l'utilisateur avec 32 octet max et le sauvegarde dans a0
-	addi a0, s11, 12	# laise 12o dans s11
+	addi a0, s11, 16	# laise 12o dans s11
 	li a7,8			# a7="8"
 	li a1,32		# a1="32 (octet max)"
 	ecall			# a0="nombres de l'utilisateur"
@@ -231,39 +234,17 @@ save_adresse:		# sauvegarde l'adresse retour dans l'emplacement mémoir contenue
 	sw ra,0(a2)
 	ret
 
-restart:			#prepare les variables puis relance
-	lw ra,0(s11)
-	li a0,0
-	li a1,0
-	li a2,0
-	li a3,0
-	li a7,0
-	li t0,0
-	li t1,0
-	li t2,0
-	li t3,0
-	li t4,0
-	li s0,0
-	li s1,0
-	li s2,0
-	li s3,0
-	li s4,0
-	li s5,0
-	li s6,0
-	li s7,0
-	fcvt.d.w fa1,zero
-	fcvt.d.w ft1,zero
-	fcvt.d.w fs0,zero
-	fcvt.d.w fs1,zero
-	fcvt.d.w fs2,zero
-	fcvt.d.w fa0,zero
-	ret
-
 aiguillage:		# en fonction de la valleur dans a4 ne j au même label
 	li t0,0		# t0="exit"
 	beq t0,a4,exit
 	li t0,1		# t0="max priorité"
 	beq t0,a4,max_priorité
+	li t0,2
+	beq t0,a4,add_zero_end
+	li t0,3
+	beq t0,a4,restart
+	li t0,4
+	beq t0,a4,Cstop
 
 commende:			#gère les commende
 	la t0,help
@@ -305,8 +286,10 @@ nb_virgule:
 nb_virgule_test:
     addi t0,t0,1      
     fmul.d fa2,fa2,fa1  # mul par 10
-    j nb_virgule        # recomence
+    j nb_virgule		# recomence
+
 from_float:
+	mv s9,s1
     mv s1,t0            # s1="nb après vir"
     li t3,0             # t3="conteur de chifre dans le nombre"
     fadd.d fa3,fa2,fs0  # fa3="copie de fa2 pour modif"
@@ -314,8 +297,7 @@ from_float:
     fcvt.d.w ft0,t0     # ft0="1"
     call nb_ch          # compt les caractères
     addi s0,t3,1        # s0="nombre de chifre +1 (la virgule)"
-    li t0,-1            # t0="-1"
-    mul s1,s1,t0        # s1="-nb chifre après la virgule"
+    mul s1,s1,s10        # s1="-nb chifre après la virgule"
     add s1,s1,s0        # s1="nb de chifre avant la virgule"
     bne s1,s0,to_str     # si nombre de chifre avant la virgule != nb de chifre va a to_str 
     addi s0,s0,1        # sinon s0="nombre de chifre +1 (la virgule) +1 (zero après la virgule)"
@@ -332,14 +314,15 @@ to_str:
     call na             # converti un Nombre en Ascii
     addi a0,t4,1        # adresse du début de la chaine
     call is_neg
+	li s10,-1
     add t4,sp,s0        # adresse de la fin de la chaine
-    sb zero, 1(t4)      # ajoute le \0 final
-    li a7,4             # prépare l'afichage de la chaine
-    ecall               # affiche la chaine
-    j Cstop              # arrette le scripte
+    mv s8,t4
+	sb zero, 1(t4)      # ajoute le \0 final
+    j recopy_end              # arrette le scripte
 
 is_neg:
     beq zero,s10,exit
+    addi sp,sp,-1
     addi a0,t4,0        # adresse du début de la chaine
     li t0,45
     sb t0,0(a0)
@@ -373,6 +356,105 @@ ad_point:
     sb t0,0(t4)         # ajoute le point
     addi t4,t4,-1       # décal t4
     j na                # continue la boucle
+
+recopy_end:
+	mv s7,t4			# s7="fause longueur de la chaine"
+	mul t1,a0,s10
+	add s7,s7,t1		
+	addi s7,s7,1		# s7="longueur de la chaine"
+	mul t2,s6,s10		# t0="adresse de début old end"
+	add t1,s7,s5		# t1="longueur jusqu'a end"
+	add t0,t1,t2		# t0="décalage non corigé"
+	addi t0,t0,1		# t0="décalage"
+	beq t0,zero,recopy_middel
+	addi t1,s11,16
+	add a0,s6,t1			
+	add a1,s6,t0
+	add a1,a1,t1
+	mul a3,s6,s10
+	add a3,a3,s9		
+	li a2,1
+	li a6,0
+	mv a4,t0
+	beq zero,a3,zero_final_vers_gauche
+	li a4,2				# s9="vide"
+	bge a0,a1,copy
+	li a2,-1
+	add a1,a1,a3
+	add a0,a0,a3
+	addi a1,a1,-1
+	addi a0,a0,-1
+	mv a6,a3
+	j copy
+
+zero_final_vers_gauche:			# peut étre problématique éfface avec des \0 la ram de s9 a s5
+	bge a4,zero,recopy_middel
+	li a0,0
+	addi t0,s11,16
+	add a1,s5,t0
+	add a2,s9,t0
+	call write
+	j recopy_middel
+
+write: # arg a0 a écrire a1 start inc a2 stop exc en b
+	bge a1,a2,exit
+	sb a0,0(a1)
+	addi a1,a1,1
+	j write
+add_zero_end:
+	add a6,a6,a1
+	sb zero, 1(a6)      # ajoute le \0 final
+	j recopy_middel
+recopy_middel:	# arg: 
+	li a4,3
+	addi a1,s11,16
+	add a1,s5,a1
+	addi a1,a1,1
+	addi a0,sp,1
+	li a2,1
+	mul t0,sp,s10
+	add a3,t0,s8
+	j copy
+
+copy:			# arg: adresse copy dans a0 adresse de paste a1 direction dans a2 longueur de la copy dans a3
+	beq	a3,zero,aiguillage
+	add a3,s10,a3
+	lb t0,0(a0)
+	sb t0,0(a1)
+	add a0,a0,a2
+	add a1,a1,a2
+	j copy
+
+restart:			#prepare les variables puis relance
+	addi a0,s11,16       # adresse du début de la chaine
+    li a7,4             # prépare l'afichage de la chaine
+    ecall
+	lw ra,8(s11)
+	li a0,0
+	li a1,0
+	li a2,0
+	li a3,0
+	li a7,0
+	li t0,0
+	li t1,0
+	li t2,0
+	li t3,0
+	li t4,0
+	li s0,0
+	li s1,0
+	li s2,0
+	li s3,0
+	li s4,0
+	li s5,0
+	li s6,0
+	li s7,0
+	fcvt.d.w fa1,zero
+	fcvt.d.w ft1,zero
+	fcvt.d.w fs0,zero
+	fcvt.d.w fs1,zero
+	fcvt.d.w fs2,zero
+	fcvt.d.w fa0,zero
+	ret
 
 exit:				#sorte d'une boucle et va a l'adresse de retour
 	ret
