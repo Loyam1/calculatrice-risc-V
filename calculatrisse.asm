@@ -43,7 +43,7 @@ nombres:
 	li a4,1				# a4="valeur aiguillage vers max_priorité"
 	li a5,1				# a5="valeur ajouter pour signe"
     call signe			# arg: a5,a4,a3,s0
-	beq s2,zero,Cstop
+	beq s2,zero,restart
 # signe mette s2="priorité max"	s4="valeur ascii signe du signe qu'il faut calculer"	s3="position dans s0 du signe qu'il faut calculer"
     addi s1,a3,0            # s1="nb de caractère"
     sb zero,0(a7)	# a7="vide"
@@ -218,7 +218,7 @@ negatif:
 	li t0,95
 	sb t0,0(t3)
 	j sous_or_neg
-message:			# ecrit dans la console le text dans a2
+message:			# ecrit dans la console le text dans a0
 	li a7,4
 	ecall
 	ret
@@ -242,7 +242,7 @@ aiguillage:		# en fonction de la valleur dans a4 ne j au même label
 	li t0,2
 	beq t0,a4,add_zero_end
 	li t0,3
-	beq t0,a4,restart
+	beq t0,a4,next_operation
 	li t0,4
 	beq t0,a4,Cstop
 
@@ -256,12 +256,12 @@ commende:			#gère les commende
 	beq t1,t0,Cstop
 	la a0,syntaxe
 	call message
-	j restart
+	j next_operation
 
 Chelp:				#affiche le texte de help
 	la a0,MChelp
 	call message
-	j restart
+	j next_operation
 
 prépa_float_to_str:
     fadd.d fa2,fs3,fs0  # fa2="nb avec vir"
@@ -425,11 +425,7 @@ copy:			# arg: adresse copy dans a0 adresse de paste a1 direction dans a2 longue
 	add a1,a1,a2
 	j copy
 
-restart:			#prepare les variables puis relance
-	addi a0,s11,16       # adresse du début de la chaine
-    li a7,4             # prépare l'afichage de la chaine
-    ecall
-	lw ra,8(s11)
+clear_register:			#prepare les variables puis relance
 	li a0,0
 	li a1,0
 	li a2,0
@@ -456,7 +452,20 @@ restart:			#prepare les variables puis relance
 	fcvt.d.w fa0,zero
 	ret
 
+
 exit:				#sorte d'une boucle et va a l'adresse de retour
+	ret
+
+next_operation:
+	call clear_register
+	lw ra,8(s11)
+	ret
+
+restart:
+	addi a0,s11,16       # adresse du début de la chaine
+    call message
+	call clear_register
+	lw ra,12(s11)
 	ret
 
 Cstop:				#arrete le programme
