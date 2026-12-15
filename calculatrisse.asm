@@ -392,6 +392,7 @@ zero_final_vers_gauche:			# peut étre problématique éfface avec des \0 la ram
 	li a0,0
 	addi t0,s11,16
 	add a1,s5,t0
+	addi a1,a1,2
 	add a2,s9,t0
 	call write
 	j recopy_middel
