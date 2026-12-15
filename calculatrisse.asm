@@ -62,7 +62,9 @@ nombres:
 	mv a2,s3
 	li a0,0
 	li a3,0
+	li a5,1
     call converti       # arg: a1=start==>a2=stop s3,s5 résulta dans a0 a3="nb chifre après la virgule"
+	mul a0,a0,a5
 	fcvt.d.w fs1,a0     # fs1="nb 1"
 	mul a3,a3,s10
 	mv a1,a3
@@ -74,7 +76,9 @@ nombres:
 	mv a2,s6
 	li a0,0
 	li a3,0
+	li a5,1
     call converti     	# arg: a1=start==>a2=stop s4,s6 résulta dans a0 a3="nb chifre après la virgule"
+	mul a0,a0,a5
 	fcvt.d.w fs2,a0     # fa0="nb 2"
 	mul a1,a3,s10
 	li t0,10
@@ -154,6 +158,8 @@ converti:
 	lb t0,0(t0)			# t0="caractère de s0"
 	li t1,46			# t1="ascii du point"
 	beq t0,t1,point		# compare le caractère avec selui du point
+	li t1,45			# t1="ascii du moins"
+	beq t0,t1,nb_neg		# compare le caractère avec selui du moins
 	li t1,10			# t1="10"
 	mul a0,a0,t1		# décale le nombre
 	addi t0,t0,-48		# t0="str du chifre"
@@ -164,6 +170,10 @@ point:					# point
 	mul t0,a1,s10
 	add t0,a2,t0
 	addi a3,t0,-1		# a3="nb chifre après la virgule"
+	j converti
+
+nb_neg:
+	li a5,-1
 	j converti
 
 signe:
@@ -329,11 +339,11 @@ is_neg:
     j nb_ch
 
 nb_ch:
-    fdiv.d fa3,fa3,fa1  # divise fa3 par 10
-    flt.d t4,fa3,ft0    # t4="0 sinon 1 si fa3 inf a 1"
-    addi t3,t3,1        # t3+=1
-    beq t4,zero,nb_ch   # si le nombre et sup a ou = a 1 recomencer
-    ret                 # quiter la boucle
+    flt.d t4,fa3,ft0    # t4="0 sinon 1 si fa3 inf a 1" @pause
+    bne zero,t4,exit   # si le nombre et sup a ou = a 1 recomencer
+	addi t3,t3,1        # t3+=1
+	fdiv.d fa3,fa3,fa1  # divise fa3 par 10
+    j nb_ch                 # recomence la boucle
 na:
     mul sp,sp,t5        # met sp="-sp"
     add t6,sp,t4        # met t6="dif de sp et de t4"
@@ -467,6 +477,6 @@ restart:
     call message
 	call clear_register
 	lw ra,12(s11)
-	ret
+	#ret
 
 Cstop:				#arrete le programme
